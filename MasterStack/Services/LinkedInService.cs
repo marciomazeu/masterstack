@@ -17,60 +17,60 @@ public class LinkedInService : ILinkedInService
 
     public async Task<bool> SharePostAsync(string textContent, string articleUrl)
     {
-        var accessToken = _configuration["LinkedIn:AccessToken"];
-        var authorUrn = _configuration["LinkedIn:OrganizationUrn"]; // ex: "urn:li:organization:12345678" ou "urn:li:person:abcdef"
+        var accessToken = _configuration["LinkedIn:AccessToken"]?.Trim();
+        var authorUrn = _configuration["LinkedIn:OrganizationUrn"]?.Trim();
 
         if (string.IsNullOrEmpty(accessToken) || string.IsNullOrEmpty(authorUrn))
         {
-            _logger.LogWarning("Token do LinkedIn ou URN da organização não configurados.");
+            _logger.LogWarning("Token do LinkedIn (LinkedIn:AccessToken) ou URN (LinkedIn:OrganizationUrn) não configurados.");
             return false;
         }
 
-        var requestUri = "https://api.linkedin.com/v2/ugcPosts";
-        
-        _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-        _httpClient.DefaultRequestHeaders.Add("X-Restli-Protocol-Version", "2.0.0");
+        // Garante que a URL não fica duplicada se o Controller já a tiver inserido no texto
+        string finalCommentary = textContent.Contains(articleUrl, StringComparison.OrdinalIgnoreCase)
+            ? textContent
+            : $"{textContent}\n\n👉 {articleUrl}";
 
-        var payload = new
+        var payload = new Dictionary<string, object>
         {
-            author = authorUrn,
-            lifecycleState = "PUBLISHED",
-            specificContent = new
+            ["author"] = authorUrn,
+            ["lifecycleState"] = "PUBLISHED",
+            ["specificContent"] = new Dictionary<string, object>
             {
-                dictionary_com_linkedin_ugc_ShareContent = new
+                ["com.linkedin.ugc.ShareContent"] = new Dictionary<string, object>
                 {
-                    shareCommentary = new
+                    ["shareCommentary"] = new Dictionary<string, object>
                     {
-                        text = $"{textContent}\n\n👉 {articleUrl}"
+                        ["text"] = finalCommentary
                     },
-                    shareMediaCategory = "ARTICLE",
-                    media = new[]
+                    ["shareMediaCategory"] = "ARTICLE",
+                    ["media"] = new[]
                     {
-                        new
+                        new Dictionary<string, object>
                         {
-                            status = "READY",
-                            originalUrl = articleUrl
+                            ["status"] = "READY",
+                            ["originalUrl"] = articleUrl
                         }
                     }
                 }
             },
-            visibility = new
+            ["visibility"] = new Dictionary<string, object>
             {
-                dictionary_com_linkedin_ugc_Visibility = new
-                {
-                    com_linkedin_ugc_MemberNetworkVisibility = "PUBLIC"
-                }
+                ["com.linkedin.ugc.MemberNetworkVisibility"] = "PUBLIC"
             }
         };
 
-        var jsonContent = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
-
         try
         {
-            var response = await _httpClient.PostAsync(requestUri, jsonContent);
+            using var request = new HttpRequestMessage(HttpMethod.Post, "https://api.linkedin.com/v2/ugcPosts");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+            request.Headers.Add("X-Restli-Protocol-Version", "2.0.0");
+            request.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
+
+            var response = await _httpClient.SendAsync(request);
             if (response.IsSuccessStatusCode)
             {
-                _logger.LogInformation("Post publicado com sucesso no LinkedIn!");
+                _logger.LogInformation("Post publicado com sucesso no LinkedIn! URL: {ArticleUrl}", articleUrl);
                 return true;
             }
 
