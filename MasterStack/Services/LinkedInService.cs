@@ -22,11 +22,13 @@ public class LinkedInService : ILinkedInService
 
         if (string.IsNullOrEmpty(accessToken) || string.IsNullOrEmpty(authorUrn))
         {
-            _logger.LogWarning("Token do LinkedIn (LinkedIn:AccessToken) ou URN (LinkedIn:OrganizationUrn) não configurados.");
+            _logger.LogWarning(
+                "Configuração LinkedIn incompleta -> HasToken: {HasToken}, HasUrn: {HasUrn}",
+                !string.IsNullOrEmpty(accessToken),
+                !string.IsNullOrEmpty(authorUrn));
             return false;
         }
 
-        // Garante que a URL não fica duplicada se o Controller já a tiver inserido no texto
         string finalCommentary = textContent.Contains(articleUrl, StringComparison.OrdinalIgnoreCase)
             ? textContent
             : $"{textContent}\n\n👉 {articleUrl}";
@@ -72,14 +74,6 @@ public class LinkedInService : ILinkedInService
             {
                 _logger.LogInformation("Post publicado com sucesso no LinkedIn! URL: {ArticleUrl}", articleUrl);
                 return true;
-            }
-            if (string.IsNullOrEmpty(accessToken) || string.IsNullOrEmpty(authorUrn))
-            {
-                _logger.LogWarning(
-                    "Configuração LinkedIn incompleta -> HasToken: {HasToken}, HasUrn: {HasUrn}",
-                    !string.IsNullOrEmpty(accessToken),
-                    !string.IsNullOrEmpty(authorUrn));
-                return false;
             }
 
             var errorResponse = await response.Content.ReadAsStringAsync();
