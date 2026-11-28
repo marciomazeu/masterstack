@@ -73,6 +73,14 @@ public class LinkedInService : ILinkedInService
                 _logger.LogInformation("Post publicado com sucesso no LinkedIn! URL: {ArticleUrl}", articleUrl);
                 return true;
             }
+            if (string.IsNullOrEmpty(accessToken) || string.IsNullOrEmpty(authorUrn))
+            {
+                _logger.LogWarning(
+                    "Configuração LinkedIn incompleta -> HasToken: {HasToken}, HasUrn: {HasUrn}",
+                    !string.IsNullOrEmpty(accessToken),
+                    !string.IsNullOrEmpty(authorUrn));
+                return false;
+            }
 
             var errorResponse = await response.Content.ReadAsStringAsync();
             _logger.LogError("Erro ao publicar no LinkedIn. Status: {Status}, Resposta: {Error}", response.StatusCode, errorResponse);
