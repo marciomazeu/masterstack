@@ -269,10 +269,9 @@ namespace MasterStack.Controllers
 
         [HttpGet("Register")]
         [HttpGet("/{culture}/Account/Register")]
-        [HttpGet("Register")]
-        public IActionResult Register()
+        public IActionResult Register(string culture = null)
         {
-           ViewBag.CurrentCulture = culture ?? RouteData.Values["culture"]?.ToString() ?? "fr-CA";
+            ViewBag.CurrentCulture = culture ?? RouteData.Values["culture"]?.ToString() ?? "fr-CA";
             ViewBag.SiteKey = _configuration["ReCaptcha:SiteKey"];
             return View();
         }
