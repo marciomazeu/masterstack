@@ -268,13 +268,17 @@ namespace MasterStack.Controllers
         }
 
         [HttpGet("Register")]
+        [HttpGet("/{culture}/Account/Register")]
+        [HttpGet("Register")]
         public IActionResult Register()
         {
+           ViewBag.CurrentCulture = culture ?? RouteData.Values["culture"]?.ToString() ?? "fr-CA";
             ViewBag.SiteKey = _configuration["ReCaptcha:SiteKey"];
             return View();
         }
 
         [HttpPost("Register")]
+        [HttpPost("/{culture}/Account/Register")]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Register(
             string email, 
@@ -284,38 +288,42 @@ namespace MasterStack.Controllers
             string userType,
             string culture)
         {
-            var currentCulture = culture ?? (string)RouteData.Values["culture"] ?? "pt-BR";
+            var currentCulture = !string.IsNullOrEmpty(culture) 
+        ? culture 
+        : (RouteData.Values["culture"]?.ToString() ?? "pt-BR");
 
-            var captchaToken = Request.Form["g-recaptcha-response"].ToString();
+    ViewBag.CurrentCulture = currentCulture;
+    ViewBag.SiteKey = _configuration["ReCaptcha:SiteKey"]; // Evita quebra do reCAPTCHA ao retornar View()
 
-            if (string.IsNullOrEmpty(captchaToken) || !await IsReCaptchaValid(captchaToken))
-            {
-                ViewBag.Error = _localizer["RecaptchaError"].Value;
-                return View();
-            }
+    var captchaToken = Request.Form["g-recaptcha-response"].ToString();
+    if (string.IsNullOrEmpty(captchaToken) || !await IsReCaptchaValid(captchaToken))
+    {
+        ViewBag.Error = _localizer["RecaptchaError"].Value;
+        return View();
+    }
 
-            if (password != confirmPassword)
-            {
-                ViewBag.Error = _localizer["PasswordsDoNotMatch"].Value; 
-                return View();
-            }
+    if (password != confirmPassword)
+    {
+        ViewBag.Error = _localizer["PasswordsDoNotMatch"].Value; 
+        return View();
+    }
 
-            var user = new ApplicationUser { UserName = email.Trim(), Email = email.Trim(), DisplayName = displayName };
-            var result = await _userManager.CreateAsync(user, password);
+    var user = new ApplicationUser { UserName = email.Trim(), Email = email.Trim(), DisplayName = displayName };
+    var result = await _userManager.CreateAsync(user, password);
 
-            if (result.Succeeded)
-            {
-                string roleToAssign = string.Equals(userType, "Recruiter", StringComparison.OrdinalIgnoreCase) 
-                    ? "Recruiter" 
-                    : "Candidate";
+    if (result.Succeeded)
+    {
+        string roleToAssign = string.Equals(userType, "Recruiter", StringComparison.OrdinalIgnoreCase) 
+            ? "Recruiter" 
+            : "Candidate";
 
-                await _userManager.AddToRoleAsync(user, roleToAssign);
+        await _userManager.AddToRoleAsync(user, roleToAssign);
 
                 try 
                 {
-                    var token = await _userManager.GenerateEmailConfirmationTokenAsync(user);
-                    var confirmationLink = Url.Action("ConfirmEmail", "Account", 
-                        new { userId = user.Id, token = token, culture = currentCulture }, Request.Scheme);
+                  var token = await _userManager.GenerateEmailConfirmationTokenAsync(user);
+            var confirmationLink = Url.Action("ConfirmEmail", "Account", 
+                new { userId = user.Id, token = token, culture = currentCulture }, protocol: "https");
 
                     var cultureInfo = new CultureInfo(currentCulture);
                     CultureInfo.CurrentCulture = cultureInfo;
@@ -382,30 +390,30 @@ namespace MasterStack.Controllers
                     await _emailSender.SendEmailAsync(user.Email!, subject, body);
                 }
                 catch (Exception ex)
-                {
-                    _logger.LogError(ex, "[ERRO AO ENVIAR E-MAIL DE REGISTRO]");
-                }
+        {
+            _logger.LogError(ex, "[ERRO AO ENVIAR E-MAIL DE REGISTRO]");
+        }
 
-                await _signInManager.SignInAsync(user, isPersistent: false);
+        await _signInManager.SignInAsync(user, isPersistent: false);
 
-                if (roleToAssign == "Recruiter")
-                {
-                    return RedirectToAction("Index", "Recruiter", new { culture = currentCulture });
-                }
+        if (roleToAssign == "Recruiter")
+        {
+            return RedirectToAction("Index", "Recruiter", new { culture = currentCulture });
+        }
 
-                return RedirectToAction("Index", "Home", new { culture = currentCulture });
+        return RedirectToAction("Index", "Home", new { culture = currentCulture });
             }
 
             var firstError = result.Errors.FirstOrDefault();
-            if (firstError != null)
-            {
-                var translatedError = _localizer[firstError.Code].Value;
-                ViewBag.Error = translatedError != firstError.Code 
-                                ? translatedError 
-                                : _localizer["RegistrationError"].Value;
-            }
+    if (firstError != null)
+    {
+        var translatedError = _localizer[firstError.Code].Value;
+        ViewBag.Error = translatedError != firstError.Code 
+                        ? translatedError 
+                        : _localizer["RegistrationError"].Value;
+    }
 
-            return View();
+    return View();
         }
 
       [HttpGet("Logout")]
